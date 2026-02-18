@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Semana — Tarefas</title>
+<meta name="theme-color" content="#C9C2E0">
+<link rel="manifest" href="manifest.json">
+
+<!-- Tailwind CSS -->
+<script src="https://cdn.tailwindcss.com"></script>
+
+<!-- Fontes -->
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+:root {
+  --bg:#F5F3EF; --card:#FFFFFF; --text:#2C2C2C; --muted:#9A9A9A; --border:#E8E4DC;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min-height:100vh;padding-top:env(safe-area-inset-top);padding-bottom:env(safe-area-inset-bottom);}
+input,button{font-size:16px !important;}
+input{font-size:15px !important;}
+::-webkit-scrollbar{width:4px;}
+::-webkit-scrollbar-track{background:transparent;}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:99px;}
+
+.header-strip{background:linear-gradient(135deg,#D4C8F0 0%,#B9D8F0 50%,#A8C5B5 100%);}
+.day-card{background:var(--card);border-radius:24px;box-shadow:0 2px 12px rgba(0,0,0,0.06),0 1px 3px rgba(0,0,0,0.04);overflow:hidden;transition:box-shadow 0.3s;}
+.day-card:focus-within{box-shadow:0 4px 20px rgba(0,0,0,0.10);}
+.accent-bar{height:4px;background:#C9C2E0;}
+.day-badge{background:#C9C2E0;color:white;font-weight:600;font-size:0.65rem;letter-spacing:0.08em;text-transform:uppercase;padding:3px 10px;border-radius:99px;}
+
+.task-input{border:1.5px solid var(--border);border-radius:14px;background:var(--bg);color:var(--text);width:100%;padding:10px 14px;}
+.btn-add{background:#C9C2E0;color:white;border-radius:12px;width:42px;height:42px;display:flex;align-items:center;justify-content:center;border:none;cursor:pointer;}
+.task-item{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-bottom:1px solid var(--border);}
+.task-item:last-child{border-bottom:none;}
+.task-text{flex:1;font-size:0.875rem;line-height:1.5;word-break:break-word;color:var(--text);}
+.task-text.done{text-decoration:line-through;color:var(--muted);}
+.custom-checkbox{width:22px;height:22px;border-radius:6px;border:1.5px solid #C9C2E0;cursor:pointer;display:flex;align-items:center;justify-content:center;margin-top:2px;}
+.custom-checkbox.checked{background:#C9C2E0;border-color:#C9C2E0;}
+.progress-track{background:var(--border);border-radius:99px;height:6px;overflow:hidden;}
+.progress-fill{height:100%;background:#C9C2E0;border-radius:99px;transition:width 0.4s;}
+.empty-state{text-align:center;color:var(--muted);font-style:italic;font-size:0.8rem;padding:14px 0 8px;}
+#install-banner{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#2C2C2C;color:white;padding:12px 20px;border-radius:16px;display:flex;align-items:center;gap:12px;box-shadow:0 8px 24px rgba(0,0,0,0.2);z-index:9999;max-width:calc(100vw - 32px);animation:slideUp 0.3s;}
+@keyframes slideUp{from{opacity:0;transform:translateX(-50%) translateY(20px);}to{opacity:1;transform:translateX(-50%) translateY(0);}}
+#install-banner button.install-btn{background:#C9C2E0;color:#2C2C2C;border:none;border-radius:10px;padding:7px 14px;font-size:0.8rem;font-weight:600;cursor:pointer;white-space:nowrap;}
+#install-banner button.close-btn{background:none;border:none;color:rgba(255,255,255,0.6);cursor:pointer;padding:2px;font-size:1rem;line-height:1;}
+</style>
+</head>
+<body>
+
+<!-- BANNER DE INSTALAÇÃO -->
+<div id="install-banner" style="display:none">
+  <span>📲 Instalar como app?</span>
+  <button class="install-btn" onclick="installPWA()">Instalar</button>
+  <button class="close-btn" onclick="document.getElementById('install-banner').style.display='none'">✕</button>
+</div>
+
+<!-- HEADER -->
+<div class="header-strip px-5 pt-10 pb-8">
+  <div class="max-w-md mx-auto">
+    <p class="text-xs font-medium tracking-widest uppercase text-white/70 mb-1">Sua semana</p>
+    <h1 class="text-3xl font-medium text-white">Tarefas</h1>
+  </div>
+</div>
+
+<!-- CARDS -->
+<div class="max-w-md mx-auto px-4 py-6 space-y-5" id="daysContainer"></div>
+
+<script>
+
+let deferredPrompt = null;
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  deferredPrompt = e;
+  setTimeout(()=>{
+    document.getElementById('install-banner').style.display='flex';
+  },2000);
+});
+
+function installPWA(){
+  document.getElementById('install-banner').style.display='none';
+  if(deferredPrompt){
+    deferredPrompt.prompt();
+    deferredPrompt.userChoice.then(()=>{deferredPrompt=null;});
+  }
+}
+
+window.addEventListener('appinstalled', ()=>{
+  document.getElementById('install-banner').style.display='none';
+  deferredPrompt=null;
+});
+
+/* ================= DADOS ================= */
+
+const DAYS=[
+  {id:'seg',label:'Segunda',short:'SEG'},
+  {id:'ter',label:'Terça',short:'TER'},
+  {id:'qua',label:'Quarta',short:'QUA'},
+  {id:'qui',label:'Quinta',short:'QUI'},
+  {id:'sex',label:'Sexta',short:'SEX'},
+  {id:'sab',label:'Sábado',short:'SAB'},
+  {id:'dom',label:'Domingo',short:'DOM'},
+];
+
+let tasks={};
+DAYS.forEach(d=>tasks[d.id]=[]);
+
+function loadStorage(){
+  try{
+    const saved=localStorage.getItem('weekTasks');
+    if(saved) tasks=JSON.parse(saved);
+  }catch(e){}
+}
+
+function saveStorage(){
+  localStorage.setItem('weekTasks',JSON.stringify(tasks));
+}
+
+function escapeHTML(str){
+  return str.replace(/&/g,'&amp;')
+            .replace(/</g,'&lt;')
+            .replace(/>/g,'&gt;')
+            .replace(/"/g,'&quot;');
+}
+
+/* ================= TAREFAS ================= */
+
+function addTask(dayId){
+  const input=document.getElementById(`input-${dayId}`);
+  const text=input.value.trim();
+  if(!text){input.focus();return;}
+
+  tasks[dayId].push({
+    id:`${dayId}-${Date.now()}`,
+    text,
+    done:false
+  });
+
+  saveStorage();
+  input.value='';
+  renderTaskList(dayId);
+}
+
+function toggleDone(dayId,taskId){
+  const t=tasks[dayId].find(t=>t.id===taskId);
+  if(!t)return;
+
+  t.done=!t.done;
+  saveStorage();
+  renderTaskList(dayId);
+}
+
+function removeTask(dayId,taskId){
+  tasks[dayId]=tasks[dayId].filter(t=>t.id!==taskId);
+  saveStorage();
+  renderTaskList(dayId);
+}
+
+/* ================= EDITAR ================= */
+
+function editTask(dayId, taskId){
+  const task = tasks[dayId].find(t => t.id === taskId);
+  if(!task) return;
+
+  const textEl = document.getElementById(`text-${taskId}`);
+  const originalText = task.text;
+
+  textEl.innerHTML = `
+    <input 
+      type="text" 
+      id="edit-${taskId}" 
+      class="task-input" 
+      value="${originalText}"
+    />
+  `;
+
+  const input = document.getElementById(`edit-${taskId}`);
+  input.focus();
+  input.select();
+
+  input.addEventListener("keydown", function(e){
+    if(e.key === "Enter"){
+      saveEdit(dayId, taskId, input.value.trim());
+    }
+    if(e.key === "Escape"){
+      renderTaskList(dayId);
+    }
+  });
+
+  input.addEventListener("blur", function(){
+    saveEdit(dayId, taskId, input.value.trim());
+  });
+}
+
+function saveEdit(dayId, taskId, newText){
+  if(!newText){
+    renderTaskList(dayId);
+    return;
+  }
+
+  const task = tasks[dayId].find(t => t.id === taskId);
+  if(!task) return;
+
+  task.text = newText;
+  saveStorage();
+  renderTaskList(dayId);
+}
+
+/* ================= RENDER ================= */
+
+function renderTaskList(dayId){
+  const list=document.getElementById(`list-${dayId}`);
+  const dayTasks=tasks[dayId]||[];
+
+  if(dayTasks.length===0){
+    list.innerHTML=`<p class="empty-state">Nenhuma tarefa ainda ✨</p>`;
+  }else{
+    list.innerHTML=dayTasks.map(t=>`
+      <div class="task-item" id="task-${t.id}">
+        <button class="custom-checkbox ${t.done?'checked':''}"
+          onclick="toggleDone('${dayId}','${t.id}')"></button>
+
+        <span class="task-text ${t.done?'done':''}"
+              id="text-${t.id}"
+              onclick="editTask('${dayId}','${t.id}')">
+          ${escapeHTML(t.text)}
+        </span>
+
+        <button class="btn-add"
+          onclick="removeTask('${dayId}','${t.id}')">🗑</button>
+      </div>
+    `).join('');
+  }
+
+  updateProgress(dayId);
+}
+
+function updateProgress(dayId){
+  const dayTasks=tasks[dayId]||[];
+  const total=dayTasks.length;
+  const done=dayTasks.filter(t=>t.done).length;
+  const pct=total>0?Math.round((done/total)*100):0;
+
+  const fill=document.getElementById(`pfill-${dayId}`);
+  if(fill) fill.style.width=`${pct}%`;
+}
+
+function renderDays(){
+  const container=document.getElementById('daysContainer');
+  container.innerHTML=DAYS.map(d=>`
+    <div class="day-card">
+      <div class="accent-bar"></div>
+      <div class="p-4 space-y-2">
+        <span class="day-badge">${d.short}</span>
+        <div class="flex gap-2 mt-1">
+          <input id="input-${d.id}"
+                 class="task-input"
+                 placeholder="Adicionar tarefa..." />
+          <button class="btn-add"
+            onclick="addTask('${d.id}')">+</button>
+        </div>
+        <div id="list-${d.id}" class="mt-2 space-y-1"></div>
+        <div class="progress-track mt-1">
+          <div id="pfill-${d.id}" class="progress-fill"></div>
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  DAYS.forEach(d=>renderTaskList(d.id));
+}
+
+/* ================= INIT ================= */
+
+loadStorage();
+renderDays();
+
+/* ================= SERVICE WORKER ================= */
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function() {
+    navigator.serviceWorker.register('/service-worker.js');
+  });
+}
+
+</script>
+
+</body>
+</html>
